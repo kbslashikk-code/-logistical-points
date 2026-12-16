@@ -2,6 +2,8 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://apis.google.com; upgrade-insecure-requests">
 <script>
 /* LP-STARTUP-GUARD: never leave a blank screen; show the real error instead */
 (function(){
@@ -1119,6 +1121,11 @@
             <button class="tab active" onclick="switchAuthTab('login')" style="flex:1;padding:0.6rem;background:var(--bg2);border:none;border-radius:10px;cursor:pointer;font-weight:700;color:var(--text2);">Войти</button>
             <button class="tab" onclick="switchAuthTab('register')" style="flex:1;padding:0.6rem;background:var(--bg2);border:none;border-radius:10px;cursor:pointer;font-weight:700;color:var(--text2);">Регистрация</button>
         </div>
+        <aside style="border-left:3px solid var(--gold);padding:.35rem .8rem;margin-bottom:1rem;font-size:.88rem;line-height:1.55">
+            Для входа и обучения нужны данные аккаунта. Работы и оценки сохраняются в Firebase. При входе через VK запрашиваем имя и почту.
+            Если вам нет 18 лет, прочитайте условия вместе с родителем или опекуном.<br>
+            <a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">Политика обработки персональных данных</a>
+        </aside>
         <div id="loginPanel" class="tab-pane active">
             <div class="form-group"><label>Email</label><input type="email" id="loginEmail" placeholder="your@email.com"></div>
             <div class="form-group"><label>Пароль</label><input type="password" id="loginPassword" placeholder="......"></div>
@@ -1128,10 +1135,8 @@
             <button class="btn vk-btn" style="width:100%" onclick="handleVkLogin()"><span class="vk-logo">VK</span> Войти через VK</button>
         </div>
         <div id="registerPanel" class="tab-pane" style="display:none;">
-            <div class="form-group"><label>Имя</label><input type="text" id="regName" placeholder="Иван Иванов"></div>
             <div class="form-group"><label>Email</label><input type="email" id="regEmail" placeholder="your@email.com"></div>
-            <div class="form-group"><label>Класс</label><select id="regGrade"><option value="">Выберите класс</option><option value="1-4">1-4 класс</option><option value="5-6">5-6 класс</option><option value="7-8">7-8 класс</option><option value="9">9 класс (ОГЭ)</option><option value="10-11">10-11 класс (ЕГЭ)</option></select></div>
-            <div class="form-group"><label>Пароль</label><input type="password" id="regPassword" placeholder="минимум 6 символов"></div>
+            <div class="form-group"><label>Пароль</label><input type="password" id="regPassword" placeholder="минимум 12 символов"></div>
             <button class="btn bg" style="width:100%" onclick="handleRegister()">Создать аккаунт</button>
             <div class="auth-divider"><span>или</span></div>
             <button class="btn vk-btn" style="width:100%" onclick="handleVkLogin()"><span class="vk-logo">VK</span> Продолжить через VK</button>
@@ -1142,7 +1147,7 @@
 <div class="modal-overlay" id="resetModal">
     <div class="modal">
         <div class="modal-header"><h3>Сброс пароля</h3><button class="modal-close" onclick="closeResetModal()">&times;</button></div>
-        <div class="form-group"><label>Email</label><input type="email" id="resetEmail" placeholder="your@email.com"></div>
+        <div class="form-group"><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">Политика обработки персональных данных</a><label>Email</label><input type="email" id="resetEmail" placeholder="your@email.com"></div>
         <button class="btn bg" style="width:100%" onclick="sendResetPassword()">Отправить ссылку</button>
     </div>
 </div>
@@ -1262,6 +1267,7 @@
 
     <footer>
         <div>Logistical <em style="color:var(--gold);font-style:italic">Points</em></div>
+        <a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">Политика обработки персональных данных</a>
     </footer>
 </div>
 
@@ -1286,6 +1292,7 @@
                         Личный кабинет
                     </div>
                     <div class="hamburger-divider"></div>
+                    <div class="hamburger-item"><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">Политика обработки персональных данных</a></div>
                     <div class="hamburger-item" onclick="handleLogout()">
                         <span class="icon-tile"><svg class="lp-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8"/><path d="M10 12h10"/><path d="m17 8 4 4-4 4"/></svg></span>
                         Выйти из аккаунта
@@ -1647,7 +1654,7 @@ function hideLoader() {
 }
 
 function openAuthModal() { document.getElementById("authModal").classList.add("active"); }
-function closeAuthModal() { document.getElementById("authModal").classList.remove("active"); }
+function closeAuthModal() { document.getElementById("loginPassword").value = document.getElementById("regPassword").value = ""; document.getElementById("authModal").classList.remove("active"); }
 function openResetModal() { document.getElementById("resetModal").classList.add("active"); }
 function closeResetModal() { document.getElementById("resetModal").classList.remove("active"); }
 function showResetPassword() { closeAuthModal(); openResetModal(); }
@@ -1690,9 +1697,9 @@ function handleLogin() {
 }
 
 function handleRegister() {
-    const name = document.getElementById("regName").value.trim(), email = document.getElementById("regEmail").value.trim();
-    const grade = document.getElementById("regGrade").value, password = document.getElementById("regPassword").value;
-    if (!name || !email || !grade || password.length < 6) { showToast("Заполните все поля правильно", "error"); return; }
+    const email = document.getElementById("regEmail").value.trim();
+    const password = document.getElementById("regPassword").value;
+    if (!email || password.length < 12) { showToast("Укажите почту и пароль от 12 символов", "error"); return; }
     auth.createUserWithEmailAndPassword(email, password).then(async (userCredential) => {
         const user = userCredential.user;
         await user.sendEmailVerification();
@@ -1702,7 +1709,16 @@ function handleRegister() {
     }).catch(error => showToast(error.message, "error"));
 }
 
-function handleLogout() { clearSessionStart(); auth.signOut().then(() => { currentUser = null; userData = null; location.reload(); }); }
+function clearLocalScores() {
+    try {
+        for (const storage of [localStorage, sessionStorage]) {
+            for (const key of Object.keys(storage)) {
+                if (key.startsWith("lp_seen_")) storage.removeItem(key);
+            }
+        }
+    } catch {}
+}
+function handleLogout() { clearLocalScores(); clearSessionStart(); auth.signOut().then(() => { currentUser = null; userData = null; location.reload(); }); }
 
 async function handleVkLogin() {
     if (!VK_CLIENT_ID) { showToast("Вход через VK ещё не настроен: нужен VK_CLIENT_ID", "info"); return; }
@@ -1783,7 +1799,7 @@ async function handleVkCallback() {
             body: JSON.stringify({ code: code, codeVerifier: codeVerifier, deviceId: deviceId, redirectUri: window.location.origin + window.location.pathname })
         });
         const data = await resp.json();
-        if (!resp.ok || !data.firebaseToken) { console.error("VK auth error:", data); showToast(data.error || "Не удалось войти через VK", "error"); return; }
+        if (!resp.ok || !data.firebaseToken) { showToast("Не удалось войти через VK", "error"); return; }
         await auth.signInWithCustomToken(data.firebaseToken);
         const u = auth.currentUser;
         if (u) {
@@ -2298,8 +2314,8 @@ async function openMaterialFolder(folderId, courseId) {
         const status = '<span class="note-status">' + (isCompleted ? 'Прочитано' : 'Не прочитано') + '</span>';
         if (url) {
             return `<div class="note-row${isCompleted ? ' read' : ''}" data-note="${lesson.id}">
-                <a class="note-ico" href="${escapeHtml(url)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" onclick="openNoteLink('${lesson.id}','${lesson.folderCourseId}')">${noteFolderIcon()}</a>
-                <a class="note-link" href="${escapeHtml(url)}" target="_blank" rel="noopener" onclick="openNoteLink('${lesson.id}','${lesson.folderCourseId}')">${title}</a>
+                <a class="note-ico" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" onclick="openNoteLink('${lesson.id}','${lesson.folderCourseId}')">${noteFolderIcon()}</a>
+                <a class="note-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" onclick="openNoteLink('${lesson.id}','${lesson.folderCourseId}')">${title}</a>
                 ${status}
             </div>`;
         }
@@ -2673,12 +2689,12 @@ function getSubmissionScores(hw, s) {
 
 function readSeenScore(hwId) {
     try {
-        const raw = localStorage.getItem("lp_seen_" + (currentUser ? currentUser.uid : "") + "_" + hwId);
+        const raw = sessionStorage.getItem("lp_seen_" + (currentUser ? currentUser.uid : "") + "_" + hwId);
         return raw ? JSON.parse(raw) : null;
     } catch (e) { return null; }
 }
 function writeSeenScore(hwId, total) {
-    try { localStorage.setItem("lp_seen_" + (currentUser ? currentUser.uid : "") + "_" + hwId, JSON.stringify({ total: total })); } catch (e) {}
+    try { sessionStorage.setItem("lp_seen_" + (currentUser ? currentUser.uid : "") + "_" + hwId, JSON.stringify({ total: total })); } catch (e) {}
 }
 
 // Работа ждёт проверки, только если ученик сдал решение 2 части и преподаватель ещё не проверил.
@@ -3001,7 +3017,7 @@ async function startHomework(hwId) {
                             <input type="file" id="taskFileInput_${index}" accept="image/*,application/pdf" multiple style="display:none" onchange="handleTaskSolveFilesSelect(this, ${index})">
                             <button class="file-upload-btn" onclick="document.getElementById('taskFileInput_${index}').click()">${iconSvg('paperclip', 18)} Прикрепить решение</button>
                             <div id="taskFilePreview_${index}" class="files-list"></div>
-                            <div class="file-upload-empty-hint" id="taskFileEmptyHint_${index}">Можно пропустить эту задачу</div>
+                            <div class="file-upload-empty-hint" id="taskFileEmptyHint_${index}">Можно пропустить эту задачу. На фото или в PDF оставьте только решение. Закройте фамилию, контакты и лица.</div>
                         </div>
                     `;
                 } else {
@@ -3726,6 +3742,11 @@ function checkSessionExpired() {
 function clearSessionStart() { try { localStorage.removeItem("lp_session_start"); } catch (e) {} }
 
 function init() {
+    try {
+        for (const key of Object.keys(localStorage)) {
+            if (key.startsWith("lp_seen_")) localStorage.removeItem(key);
+        }
+    } catch {}
     const savedTheme = localStorage.getItem("lp_theme");
     if (savedTheme === "dark") { document.documentElement.setAttribute("data-theme", "dark"); document.getElementById("themeBtn").innerHTML = iconSvg("sun", 19); }
     renderCoursesGrid();
@@ -3736,6 +3757,7 @@ function init() {
     auth.onAuthStateChanged(async (user) => {
         try {
             if (user && checkSessionExpired()) {
+                clearLocalScores();
                 clearSessionStart();
                 await auth.signOut();
                 showToast("Сессия истекла. Войдите в аккаунт снова.", "info");
