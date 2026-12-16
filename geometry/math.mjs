@@ -59,11 +59,11 @@ export function rotate(v,[x,y,z]){
   return [j*cz-k*sz,j*sz+k*cz,l];
 }
 export function geometry(o){
-  return models[o.type].v.map(v=>add(rotate(v.map((x,i)=>x*o.size*o.stretch[i]),o.rotation),o.position));
+  return modelOf(o).v.map(v=>add(rotate(v.map((x,i)=>x*o.size*o.stretch[i]),o.rotation),o.position));
 }
 export function planeThrough(a,b,c){
-  const n=cross(sub(b,a),sub(c,a));
-  if(length(n)<1e-8)return null;
+  const x=sub(b,a),y=sub(c,a),n=cross(x,y);
+  if(length(x)*length(y)===0||length(n)<=1e-10*length(x)*length(y))return null;
   const normal=unit(n);
   return {normal,offset:dot(normal,a)};
 }
@@ -80,4 +80,91 @@ export function section(vertices,edges,{normal,offset}){
   const center=mean(points), x=unit(sub(points[0],center)), y=cross(normal,x);
   points.sort((a,b)=>Math.atan2(dot(sub(a,center),y),dot(sub(a,center),x))-Math.atan2(dot(sub(b,center),y),dot(sub(b,center),x)));
   return points;
+}
+
+export const dimensions={
+  cube:[['a','Ребро',4]],
+  box:[['a','Длина',3],['b','Ширина',4],['h','Высота',12]],
+  prism3:[['a','Сторона основания',4],['h','Высота',6]],
+  prism6:[['a','Сторона основания',4],['h','Высота',6]],
+  tetra:[['a','Ребро',4]],
+  pyramid:[['a','Сторона основания X',4],['b','Сторона основания Z',4],['h','Высота',6]],
+  pyramid3:[['a','Сторона основания',4],['h','Высота',6]],
+  frustum:[['a','Сторона нижнего основания',6],['b','Сторона верхнего основания',3],['h','Высота',4]],
+  cylinder:[['r','Радиус основания',3],['h','Высота',6]],
+  cone:[['r','Радиус основания',3],['h','Высота',6]],
+  coneFrustum:[['r','Радиус нижнего основания',4],['s','Радиус верхнего основания',2],['h','Высота',6]],
+  sphere:[['r','Радиус',3]]
+};
+const vals=(model,scale)=>({...model,v:model.v.map(v=>v.map((q,i)=>q*scale[i]))});
+export function exactModel(type,d){
+  if(!dimensions[type]||dimensions[type].some(([k])=>!Number.isFinite(d[k])||d[k]<=0))throw Error('Размеры должны быть положительными.');
+  const {a,b,h,r,s}=d;
+  switch(type){
+    case 'cube': return vals(models.cube,[a/2,a/2,a/2]);
+    case 'box': return vals(models.box,[a/2,h/2,b/2]);
+    case 'tetra': return vals(models.tetra,[a/Math.sqrt(8),a/Math.sqrt(8),a/Math.sqrt(8)]);
+    case 'prism3': return rings(3,a/Math.sqrt(3),a/Math.sqrt(3),h);
+    case 'prism6': return rings(6,a,a,h);
+    case 'pyramid':return vals(models.pyramid,[a/2,h/2.1,b/2]);
+    case 'pyramid3':return pyramid(3,a/Math.sqrt(3),h);
+    case 'frustum': return rings(4,a/Math.sqrt(2),b/Math.sqrt(2),h);
+    case 'cylinder':return rings(40,r,r,h,true);
+    case 'cone':return pyramid(40,r,h,true);
+    case 'coneFrustum':return rings(40,r,s,h,true);
+    case 'sphere':return vals(models.sphere,[r,r,r]);
+  }
+}
+export const modelOf=o=>o.model||models[o.type];
+export function readPoints(raw,min=3,max=16){
+  const rows=raw.trim().split(/\n+/).filter(l=>l.trim()).map(l=>l.trim().split(/[\s;]+/));
+  if(rows.length<min||rows.length>max||rows.some(l=>l.length!==3||l.some(s=>!/^[-+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(s)||Math.abs(Number(s.replace(',','.')))>1e4)))throw Error('Введите '+(min===max?'три строки':'от '+min+' до '+max+' строк')+': по три координаты X Y Z в каждой, через пробел.');
+  return rows.map(l=>l.map(s=>Number(s.replace(',','.'))));
+}
+export function hull(points){
+  const v=points.filter((p,i)=>!points.slice(0,i).some(q=>length(sub(p,q))<1e-8));
+  if(v.length<4)throw Error('Для тела нужны минимум четыре разные точки, не лежащие в одной плоскости.');
+  const ctr=mean(v), scale=Math.max(1,...v.map(p=>length(sub(p,ctr)))), eps=1e-8*scale, keys=new Set(), f=[];
+  for(let i=0;i<v.length-2;i++)for(let j=i+1;j<v.length-1;j++)for(let k=j+1;k<v.length;k++){
+    const u=sub(v[j],v[i]), n=cross(u,sub(v[k],v[i]));
+    if(length(n)<=eps*eps)continue;
+    const N=unit(n),d=v.map(p=>dot(N,sub(p,v[i])));
+    if(d.some(x=>x>eps)&&d.some(x=>x< -eps)||d.every(x=>Math.abs(x)<=eps))continue;
+    const ids=d.map((x,s)=>Math.abs(x)<=eps?s:-1).filter(x=>x>=0), key=ids.join(',');
+    if(keys.has(key))continue;keys.add(key);
+    const x=unit(u),y=cross(N,x),pts=ids.map(id=>({id,x:dot(sub(v[id],v[i]),x),y:dot(sub(v[id],v[i]),y)})).sort((a,b)=>a.x-b.x||a.y-b.y);
+    const cc=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+    const make=arr=>{const out=[];for(const p of arr){while(out.length>1&&cc(out.at(-2),out.at(-1),p)<=eps*eps)out.pop();out.push(p);}return out.slice(0,-1);};
+    const face=[...make(pts),...make([...pts].reverse())].map(q=>q.id);
+    if(face.length>=3)f.push(face);
+  }
+  if(f.length<4)throw Error('Точки лежат в одной плоскости. Для плоскости используйте отдельную панель ниже.');
+  const used=[...new Set(f.flat())].sort((a,b)=>a-b), origin=mean(used.map(i=>v[i]));
+  const m=mesh(used.map(i=>sub(v[i],origin)),f.map(face=>face.map(i=>used.indexOf(i))));
+  if(m.e.some(e=>e.faces.length!==2))throw Error('Не удалось однозначно определить грани; проверьте координаты точек.');
+  return {model:m,origin};
+}
+export function angleAt(a,b,c){
+  const u=sub(a,b),v=sub(c,b);
+  if(length(u)<1e-9||length(v)<1e-9)return null;
+  return Math.acos(Math.max(-1,Math.min(1,dot(unit(u),unit(v)))))*180/Math.PI;
+}
+export function relations(type,d){
+  if(!d)return [];
+  const {a,b,h,r}=d;
+  const same=(x,y)=>Math.abs(x-y)<=1e-9*Math.max(1,x,y);
+  const ball=(label,r)=>({label,type:'sphere',params:{r}});
+  const cube=(label,a)=>({label,type:'cube',params:{a}});
+  if(type==='cube')return [ball('Вписать шар',a/2),ball('Описать шар',a*Math.sqrt(3)/2)];
+  if(type==='box')return [
+    ball(same(a,b)&&same(a,h)?'Вписать шар':'Поместить наибольший шар внутрь',Math.min(a,b,h)/2),
+    ball('Описать шар',Math.hypot(a,b,h)/2)
+  ];
+  if(type==='sphere')return [cube('Вписать куб',2*r/Math.sqrt(3)),cube('Описать куб',2*r),{label:'Описать цилиндр',type:'cylinder',params:{r,h:2*r}}];
+  if(type==='cylinder')return [
+    ball(same(h,2*r)?'Вписать шар':'Поместить наибольший шар внутрь',Math.min(r,h/2)),
+    ball('Описать шар',Math.hypot(r,h/2))
+  ];
+  if(type==='tetra')return [ball('Вписать шар',a*Math.sqrt(6)/12),ball('Описать шар',a*Math.sqrt(6)/4)];
+  return [];
 }
