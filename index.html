@@ -2585,17 +2585,59 @@ function normalizeSubmission(s) {
     return Object.assign({}, s, { courseId: resolveCourseId(s.courseId) });
 }
 
-async function getSubmissionForHw(hwId) {
-    if (!currentUser) return undefined;
-    const submissionId = currentUser.uid + '_' + hwId;
+// null — сервер подтвердил отсутствие сдачи, undefined — статус неизвестен.
+async function readHomeworkStatuses(ids) {
+    const uid = currentUser?.uid;
+    const result = Object.create(null);
+    if (!uid || !ids.length) return result;
+    const collection = db.collection("submissions");
+    const prefix = uid + "_";
     try {
-        const doc = await db.collection("submissions").doc(submissionId).get({ source: "server" });
-        if (!doc.exists) return null;
-        return normalizeSubmission({ id: hwId, ...doc.data() });
-    } catch (e) {
-        console.warn("Не удалось получить сабмишен:", e);
-        return undefined;
+        const snapshot = await collection.where("userId", "==", uid).get({ source: "server" });
+        if (snapshot.metadata?.fromCache || snapshot.metadata?.hasPendingWrites) return result;
+        const wanted = new Set(ids);
+        snapshot.forEach(doc => {
+            const data = doc.data();
+            const id = doc.id.startsWith(prefix) ? doc.id.slice(prefix.length) : data.hwId;
+            if (data.userId !== uid || !wanted.has(id)) return;
+            if (!result[id] || doc.id === prefix + id) {
+                result[id] = normalizeSubmission({ ...data, id });
+            }
+        });
+        for (const id of ids) if (!result[id]) result[id] = null;
+    } catch (error) {
+        console.warn("Не удалось загрузить список сдач", error.code);
+        // Если доступно только чтение отдельных документов, ограничиваем параллелизм.
+        let next = 0;
+        async function readNext() {
+            while (next < ids.length && currentUser?.uid === uid) {
+                const id = ids[next++];
+                try {
+                    const doc = await collection.doc(prefix + id).get({ source: "server" });
+                    if (doc.metadata?.fromCache || doc.metadata?.hasPendingWrites) continue;
+                    if (!doc.exists) { result[id] = null; continue; }
+                    const data = doc.data();
+                    if (data.userId === uid) result[id] = normalizeSubmission({ ...data, id });
+                } catch { /* Не приравниваем ошибку к отсутствию работы. */ }
+            }
+        }
+        await Promise.all(Array.from({ length: Math.min(ids.length, 4) }, readNext));
     }
+    return currentUser?.uid === uid ? result : Object.create(null);
+}
+
+async function getSubmissionForHw(hwId) {
+    const uid = currentUser?.uid;
+    if (!uid) return undefined;
+    try {
+        const doc = await db.collection("submissions").doc(uid + "_" + hwId).get({ source: "server" });
+        if (doc.exists && !doc.metadata?.fromCache && !doc.metadata?.hasPendingWrites) {
+            const data = doc.data();
+            if (data.userId === uid && currentUser?.uid === uid) return normalizeSubmission({ ...data, id: hwId });
+        }
+    } catch { /* Отдельное чтение может быть недоступно для ещё не сданной работы. */ }
+    if (currentUser?.uid !== uid) return undefined;
+    return (await readHomeworkStatuses([hwId]))[hwId];
 }
 
 function isHomeworkAvailableForCurrentUser(hw) {
@@ -2704,7 +2746,7 @@ function submissionNeedsReview(hw, sub) {
 }
 
 function hwStatusOf(hw, sub) {
-    const hasSecond = (hw.tasks || []).some(t => t.isSecondPart);
+    if (sub === undefined) return "unknown";
     if (!sub) {
         const due = getHwDueDate(hw);
         return due && due.getTime() < Date.now() ? "overdue" : "issued";
@@ -2713,10 +2755,11 @@ function hwStatusOf(hw, sub) {
     return "checked";
 }
 
-const HW_STATUS_LABEL = { overdue: "Просрочено", issued: "Выдано", review: "На проверке", checked: "Проверено" };
+const HW_STATUS_LABEL = { unknown: "Статус неизвестен", overdue: "Просрочено", issued: "Выдано", review: "На проверке", checked: "Проверено" };
 const HW_FILTERS = [
     { id: "all", name: "Все" },
     { id: "todo", name: "К выполнению" },
+    { id: "unknown", name: "Статус неизвестен" },
     { id: "overdue", name: "Просрочено" },
     { id: "review", name: "На проверке" },
     { id: "checked", name: "Проверено" }
@@ -2735,7 +2778,10 @@ function buildHwCard(hw, sub) {
     const status = hwStatusOf(hw, sub);
 
     let btnLabel, btnOnclick, extraBtn = "";
-    if (status === "issued" || status === "overdue") {
+    if (status === "unknown") {
+        btnLabel = "Обновить статусы";
+        btnOnclick = "this.closest('.hw-list')._retry()";
+    } else if (status === "issued" || status === "overdue") {
         btnLabel = mock ? "Решать пробник" : "Приступить к выполнению";
         btnOnclick = "startHomework('" + hw.id + "')";
     } else if (status === "review") {
@@ -2826,13 +2872,12 @@ async function renderHwListCards(courseId, homeworks) {
     list.innerHTML = '<div class="schedule-empty">Загрузка статусов…</div>';
     if (homeworks.length === 0) { list.innerHTML = '<div class="schedule-empty">Заданий пока нет</div>'; return; }
     // Всегда читаем свежие данные: так ученик видит исправления баллов, сделанные преподавателем.
-    const subs = await Promise.all(homeworks.map(hw => getSubmissionForHw(hw.id)));
+    const subs = await readHomeworkStatuses(homeworks.map(hw => hw.id));
     if (list !== document.getElementById("hwList_" + courseId) ||
         list._request !== request || currentUser?.uid !== uid) return;
     list._hws = homeworks;
-    const map = {};
-    homeworks.forEach((hw, i) => { map[hw.id] = subs[i]; });
-    list._subs = map;
+    list._subs = subs;
+    list._retry = () => renderHwListCards(courseId, homeworks);
     renderHwView(courseId);
 }
 
@@ -2840,25 +2885,12 @@ function renderHwView(courseId) {
     const list = document.getElementById("hwList_" + courseId);
     if (!list || !list._subs) return;
     const subs = list._subs;
-    const homeworks = list._hws.filter(hw => subs[hw.id] !== undefined);
-    function showReadErrors() {
-        const failed = list._hws.filter(hw => subs[hw.id] === undefined);
-        if (!failed.length) return;
-        const notice = document.createElement("div");
-        notice.className = "schedule-empty";
-        notice.textContent = "Не удалось загрузить статусы заданий: " + failed.map(hw => hw.title || hw.id).join(", ") + ". ";
-        const retry = document.createElement("button");
-        retry.className = "btn secondary";
-        retry.textContent = "Повторить";
-        retry.onclick = () => renderHwListCards(courseId, list._hws);
-        notice.append(retry);
-        list.prepend(notice);
-    }
+    const homeworks = list._hws;
     const full = courseViewMode[courseId] === "full";
     const filter = hwFilterByCourse[courseId] || "all";
-    const rank = { overdue: 0, issued: 0, review: 1, checked: 2 };
+    const rank = { unknown: 1, overdue: 0, issued: 0, review: 1, checked: 2 };
 
-    const items = homeworks.map(hw => ({ hw: hw, sub: subs[hw.id] || null, status: hwStatusOf(hw, subs[hw.id] || null), mock: isMockHomework(hw) }));
+    const items = homeworks.map(hw => ({ hw: hw, sub: subs[hw.id], status: hwStatusOf(hw, subs[hw.id]), mock: isMockHomework(hw) }));
     items.sort((a, b) => rank[a.status] - rank[b.status]);
     const groups = [
         { id: "mock", title: "Пробники", items: items.filter(i => i.mock) },
@@ -2870,7 +2902,6 @@ function renderHwView(courseId) {
             <div class="hw-chip">${g.title}</div>
             <div class="hw-grid">${g.items.map(i => buildHwCard(i.hw, i.sub)).join("")}</div>
         `).join("");
-        showReadErrors();
         return;
     }
 
@@ -2878,6 +2909,7 @@ function renderHwView(courseId) {
         `<button class="hw-filter-chip ${f.id === filter ? 'active' : ''}" onclick="setHwFilter('${courseId}','${f.id}')">${f.name}</button>`).join("") + '</div>' : "";
 
     const groupsHtml = groups.map(g => {
+        const unknown = g.items.filter(i => i.status === "unknown").length;
         const todo = g.items.filter(i => i.status === "issued" || i.status === "overdue").length;
         const overdue = g.items.filter(i => i.status === "overdue").length;
         const review = g.items.filter(i => i.status === "review").length;
@@ -2890,7 +2922,8 @@ function renderHwView(courseId) {
                     <button class="hw-group-btn" type="button">${open ? "Скрыть" : "Открыть"}</button>
                 </div>
                 <div class="hw-group-counts">
-                    <span class="cnt"><b>${todo}</b> Выполнить</span>
+                    ${todo || !unknown ? `<span class="cnt"><b>${todo}</b> Выполнить</span>` : ""}
+                    ${unknown ? `<button class="btn secondary bsm" onclick="this.closest('.hw-list')._retry()">Уточнить статус (${unknown})</button>` : ""}
                     ${overdue ? `<span class="cnt"><b class="red">${overdue}</b> Просрочено</span>` : ""}
                     ${review ? `<span class="cnt"><b>${review}</b> На проверке</span>` : ""}
                 </div>
@@ -2905,7 +2938,6 @@ function renderHwView(courseId) {
         </div>
         ${filterChips}
         ${groupsHtml}`;
-    showReadErrors();
 }
 
 // ============ МАТЕРИАЛЫ: чёрная папка ============
