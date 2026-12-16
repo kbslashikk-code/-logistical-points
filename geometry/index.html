@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конструктор 3D · Logistical Points</title><link rel="stylesheet" href="style.css">
+<script type="module" src="studio.mjs"></script>
+</head><body>
+<main class="studio">
+<header class="intro"><div><p class="eyebrow">Logistical Points · Стереометрия</p><h1>Конструктор 3D</h1><p>Соберите сцену из геометрических тел и исследуйте её с любой стороны.</p></div><label class="example">Готовый пример<select id="preset"><option value="">Выбрать сцену</option><option value="nested">Шар внутри куба</option><option value="section">Косое сечение куба</option><option value="cylinder">Сечение цилиндра</option><option value="empty">Пустая сцена</option></select></label></header>
+<div class="modebar" aria-label="Режим работы">
+<button type="button" class="mode-option" id="freeMode" aria-pressed="true"><strong>Свободная сцена</strong><small>Фигуры и плоскости по точкам</small></button>
+<button type="button" class="mode-option" id="exactMode" aria-pressed="false"><strong>По условию</strong><small>Точные размеры и измерения</small></button>
+<p class="hint" id="modeHint"></p></div>
+<div class="layout">
+<section class="viewport card" aria-label="Трёхмерная сцена">
+<div class="viewbar"><div><button id="modeOrbit" aria-pressed="true" type="button">Вращать</button><button id="modeEdge" aria-pressed="false" type="button">Выделять рёбра</button></div><button id="fit" type="button">Вписать</button></div>
+<div class="stage"><svg id="stage" viewBox="0 0 640 470" tabindex="0" role="group" aria-label="Сцена. Стрелки вращают, плюс и минус приближают."></svg><div id="empty" hidden>Добавьте фигуру, чтобы начать.</div><div class="stage-tag" id="stageTag"></div></div>
+<div class="viewbar view-bottom"><div><button type="button" data-view="iso">Объём</button><button type="button" data-view="front">Спереди</button><button type="button" data-view="top">Сверху</button><button type="button" data-view="side">Сбоку</button></div><div class="zoom"><button id="minus" type="button" aria-label="Отдалить">−</button><button id="plus" type="button" aria-label="Приблизить">+</button></div></div>
+<p class="hint" id="stageHint">Перетаскивайте мышью или пальцем, чтобы вращать. Для масштаба используйте + и − или жест двумя пальцами.</p>
+</section>
+<aside class="tools" aria-label="Настройки сцены">
+<section class="card panel" id="dimensionPanel" hidden><h2>Тело по размерам</h2>
+<form id="dimensionForm"><label for="dimensionType">Тип тела</label><select id="dimensionType"></select>
+<div id="dimensionFields" class="dimensions"></div>
+<div class="row"><button id="buildExact" class="primary" type="submit">Построить</button><button id="loadDims" type="button" hidden>Загрузить размеры выбранной</button><button id="applyDims" type="button" hidden>Изменить размеры</button></div>
+<p class="hint" id="dimensionMessage" role="status">Введите размеры в одних единицах. Приближение не меняет длины.</p></form></section>
+<section class="card panel"><h2>Фигуры</h2><form id="addForm" class="row"><label class="sr" for="shapeChoice">Тип тела</label><select id="shapeChoice"></select><button class="primary" type="submit">Добавить</button></form>
+<p class="hint" id="freeAddHint">Новая фигура появляется в центре. Уменьшите её, чтобы вложить в другую.</p><div id="objects" class="objects"></div>
+<div id="objectControls" hidden>
+<div id="sizeTools"><label for="size">Масштаб <output id="sizeVal" for="size"></output></label><input id="size" type="range" min=".15" max="3" step=".05"></div><p class="hint" id="exactDims" hidden></p>
+<div class="ticks"><label><input id="solid" type="checkbox"> Грани</label><label><input id="labels" type="checkbox" checked> Вершины</label></div>
+<details><summary id="transformSummary">Положение, размеры и поворот</summary><div id="transform"></div></details>
+<div class="row actions"><button id="duplicate" type="button">Копировать</button><button id="remove" type="button">Удалить</button></div>
+</div><div id="relationBlock" hidden><h3>Вписать или описать</h3><div id="relationButtons" class="row"></div><p class="hint">Новое тело строится относительно центра выбранного, по его текущим размерам.</p></div></section>
+<section class="card panel" id="hullPanel"><h2>Многогранник по точкам</h2>
+<form id="hullForm"><label for="hullInput">Координаты вершин</label><textarea id="hullInput" rows="4" placeholder="0 0 0&#10;4 0 0&#10;0 4 0&#10;0 0 4"></textarea><p class="hint">От 4 до 16 точек, одна строка на точку: X Y Z через пробел. Строится выпуклая оболочка.</p><div class="row"><button class="primary" type="submit">Построить по точкам</button><button id="hullExample" type="button">Пример</button></div><p class="hint" id="hullMessage" role="status"></p></form></section>
+<section class="card panel"><h2>Рёбра и отрезки</h2><div class="row"><label class="sr" for="edgeList">Ребро</label><select id="edgeList"></select><button id="chooseEdge" type="button">Выделить</button></div>
+<div class="ticks"><label><input id="focus" type="checkbox"> Приглушить остальные</label><button id="clearEdges" type="button">Сбросить</button></div>
+<div id="segmentTools"><div class="row split"><label>Из <select id="from"></select></label><label>В <select id="to"></select></label><button id="addSegment" type="button">Провести</button></div><p class="hint" id="edgesList">Например, проведите диагональ между вершинами.</p><div id="angleTools" hidden><h3>Измерить угол</h3><div class="row split"><label>A <select id="angleA"></select></label><label>Вершина <select id="angleB"></select></label><label>C <select id="angleC"></select></label><button id="measureAngle" type="button">Измерить</button></div><p class="hint" id="angleResult" aria-live="polite"></p></div>
+<div id="pythagorasTools" hidden><h3>Теорема Пифагора</h3><div class="row"><button id="triangleBase" type="button">1. В основании</button><button id="triangleSpace" type="button">2. С высотой</button></div><p class="hint" id="triangleFormula" aria-live="polite"></p></div></div></section>
+<section class="card panel"><h2>Сечение</h2><label for="cutMode">Секущая плоскость</label><select id="cutMode"><option value="off">Без сечения</option><option value="y">Горизонтальная</option><option value="x">Вертикальная вдоль YZ</option><option value="z">Вертикальная вдоль XY</option><option value="three">Через три точки на рёбрах</option></select>
+<div id="cutOffsetFields" hidden><div id="cutRelative"><label for="cutOffset">Сместить плоскость <output id="cutValue" for="cutOffset"></output></label><input id="cutOffset" type="range" min="0" max="100" step="1" value="50"></div><div id="cutMetric" hidden><label for="cutCoordinate" id="cutCoordinateLabel">Координата плоскости</label><input id="cutCoordinate" inputmode="decimal" type="text"></div></div>
+<div id="cutPoints" hidden><p class="hint">Выберите ребро, укажите положение точки от его начала и добавьте её. Три точки задают плоскость.</p><label for="pointPos">Положение точки <output id="pointValue" for="pointPos">50%</output></label><input id="pointPos" type="range" min="0" max="100" value="50"><div class="row"><button id="addPoint" type="button">Добавить точку</button><button id="clearPoints" type="button">Очистить</button></div></div>
+<p class="hint" id="cutStatus" aria-live="polite"></p><svg id="flat" viewBox="0 0 240 136" role="img" aria-label="Сечение в своей плоскости" hidden></svg>
+</section>
+<section class="card panel"><h2>Плоскость по координатам</h2>
+<form id="worldPlaneForm"><label for="planeInput">Три точки</label><textarea id="planeInput" rows="3" placeholder="0 0 0&#10;1 1 0&#10;0 0 1"></textarea><p class="hint">Одна строка на точку: X Y Z. Плоскость можно построить и без фигуры.</p><div class="row"><button type="submit">Построить плоскость</button><button id="clearWorldPlane" type="button">Убрать</button></div><p class="hint" id="worldPlaneMessage" role="status"></p></form></section>
+</aside>
+</div><p class="footnote">Сцена не связана с заданием и не отправляется на сервер.</p>
+<div id="notice" role="status" aria-live="polite"></div>
+</main></body></html>

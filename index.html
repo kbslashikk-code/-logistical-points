@@ -1054,6 +1054,7 @@
 .note-status { font-size:.72rem; color:var(--gold); white-space:nowrap; }
 .note-row.read .note-status { color:var(--green); }
 </style>
+<link rel="stylesheet" href="geometry/cabinet.css">
 </head>
 <body>
 
@@ -1291,6 +1292,7 @@
                         <span class="icon-tile"><svg class="lp-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg></span>
                         Личный кабинет
                     </div>
+                    <button type="button" class="hamburger-item geometry-menu-button" id="geometryMenuButton" aria-haspopup="dialog"><span class="icon-tile" aria-hidden="true">◇</span>Конструктор 3D</button>
                     <div class="hamburger-divider"></div>
                     <div class="hamburger-item"><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">Политика обработки персональных данных</a></div>
                     <div class="hamburger-item" onclick="handleLogout()">
@@ -1308,6 +1310,11 @@
                 <p class="pane-subtitle" id="cabinetCourseCount">Загрузка курсов...</p>
             </div>
 
+            <section class="geometry-launch" aria-labelledby="geometryLaunchTitle">
+                <div><h3 id="geometryLaunchTitle">Конструктор 3D</h3><p>Соберите фигуры для ЕГЭ, поверните их и постройте сечение. Домашнее задание не нужно.</p></div>
+                <button type="button" class="btn bg" id="geometryLaunchButton" aria-haspopup="dialog">Открыть редактор</button>
+            </section>
+
             <div id="availableCoursesBlock"></div>
 
             <div id="courseCabinetList" class="course-cabinet-list"></div>
@@ -1320,6 +1327,11 @@
         </div>
     </div>
 </div>
+
+<dialog id="geometryDialog" class="geometry-dialog" aria-label="Конструктор 3D">
+    <div class="geometry-dialog-bar"><span>Личный кабинет / Конструктор 3D</span><button type="button" class="btn bg" id="geometryCloseButton" autofocus>Закрыть</button></div>
+    <iframe id="geometryFrame" title="Конструктор 3D" referrerpolicy="no-referrer"></iframe>
+</dialog>
 
 <div class="hw-solve-page" id="calendarPage">
     <div class="hw-header">
@@ -3838,5 +3850,6 @@ function initScrollFormulas() {
 init();
 initScrollFormulas();
 </script>
+<script src="geometry/cabinet.js" defer></script>
 </body>
 </html>
