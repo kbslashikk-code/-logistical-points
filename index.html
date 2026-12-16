@@ -1515,20 +1515,6 @@ let quizActiveCourseId = null;
 let quizCache = {};
 let quizActive = null;
 
-const DEMO_QUIZ = {
-    id: "demo-algebra-1",
-    courseId: "math",
-    topic: "Линейные уравнения",
-    title: "Демо-квиз: линейные уравнения",
-    isDemo: true,
-    questions: [
-        { question: "Чему равен $x$ в уравнении $2x + 4 = 10$?", options: ["2", "3", "4", "5"], correctIndex: 1 },
-        { question: "Решите уравнение $5x - 3 = 12$", options: ["x=2", "x=3", "x=4", "x=5"], correctIndex: 1 },
-        { question: "Найдите $x$: $3(x+2)=15$", options: ["x=1", "x=2", "x=3", "x=4"], correctIndex: 2 },
-        { question: "Решите: $\\frac{x}{2}+3=7$", options: ["x=6", "x=8", "x=10", "x=4"], correctIndex: 1 },
-        { question: "Найдите $x$: $7-x=2$", options: ["x=5", "x=9", "x=-5", "x=4"], correctIndex: 0 }
-    ]
-};
 
 const VK_CLIENT_ID = "54768486";
 const VK_AUTH_ENDPOINT = "https://us-central1-logistical-points.cloudfunctions.net/vkAuth";
@@ -2584,15 +2570,15 @@ function normalizeSubmission(s) {
 }
 
 async function getSubmissionForHw(hwId) {
-    if (!currentUser) return null;
+    if (!currentUser) return undefined;
     const submissionId = currentUser.uid + '_' + hwId;
     try {
-        const doc = await db.collection("submissions").doc(submissionId).get();
+        const doc = await db.collection("submissions").doc(submissionId).get({ source: "server" });
         if (!doc.exists) return null;
         return normalizeSubmission({ id: hwId, ...doc.data() });
     } catch (e) {
         console.warn("Не удалось получить сабмишен:", e);
-        return null;
+        return undefined;
     }
 }
 
@@ -2650,7 +2636,6 @@ function formatRuDate(value) {
 // false — первичный балл (сумма за задания).
 const MOCK_SHOW_TEST_SCORE = true;
 
-let hwSubCache = {};        // courseId -> { hwId: submission|null }
 let hwFilterByCourse = {};  // courseId -> all | todo | overdue | review | checked
 let hwFilterOpen = {};
 let hwGroupOpen = {};       // courseId_group -> true
@@ -2818,21 +2803,41 @@ function toggleHwGroup(courseId, g) { const k = courseId + "_" + g; hwGroupOpen[
 async function renderHwListCards(courseId, homeworks) {
     const list = document.getElementById("hwList_" + courseId);
     if (!list) return;
-    list._hws = homeworks;
+    const uid = currentUser?.uid;
+    const request = Symbol();
+    list._request = request;
+    list._subs = null;
+    list.innerHTML = '<div class="schedule-empty">Загрузка статусов…</div>';
     if (homeworks.length === 0) { list.innerHTML = '<div class="schedule-empty">Заданий пока нет</div>'; return; }
     // Всегда читаем свежие данные: так ученик видит исправления баллов, сделанные преподавателем.
     const subs = await Promise.all(homeworks.map(hw => getSubmissionForHw(hw.id)));
+    if (list !== document.getElementById("hwList_" + courseId) ||
+        list._request !== request || currentUser?.uid !== uid) return;
+    list._hws = homeworks;
     const map = {};
     homeworks.forEach((hw, i) => { map[hw.id] = subs[i]; });
-    hwSubCache[courseId] = map;
+    list._subs = map;
     renderHwView(courseId);
 }
 
 function renderHwView(courseId) {
     const list = document.getElementById("hwList_" + courseId);
-    if (!list || !list._hws) return;
-    const homeworks = list._hws;
-    const subs = hwSubCache[courseId] || {};
+    if (!list || !list._subs) return;
+    const subs = list._subs;
+    const homeworks = list._hws.filter(hw => subs[hw.id] !== undefined);
+    function showReadErrors() {
+        const failed = list._hws.filter(hw => subs[hw.id] === undefined);
+        if (!failed.length) return;
+        const notice = document.createElement("div");
+        notice.className = "schedule-empty";
+        notice.textContent = "Не удалось загрузить статусы заданий: " + failed.map(hw => hw.title || hw.id).join(", ") + ". ";
+        const retry = document.createElement("button");
+        retry.className = "btn secondary";
+        retry.textContent = "Повторить";
+        retry.onclick = () => renderHwListCards(courseId, list._hws);
+        notice.append(retry);
+        list.prepend(notice);
+    }
     const full = courseViewMode[courseId] === "full";
     const filter = hwFilterByCourse[courseId] || "all";
     const rank = { overdue: 0, issued: 0, review: 1, checked: 2 };
@@ -2849,6 +2854,7 @@ function renderHwView(courseId) {
             <div class="hw-chip">${g.title}</div>
             <div class="hw-grid">${g.items.map(i => buildHwCard(i.hw, i.sub)).join("")}</div>
         `).join("");
+        showReadErrors();
         return;
     }
 
@@ -2883,6 +2889,7 @@ function renderHwView(courseId) {
         </div>
         ${filterChips}
         ${groupsHtml}`;
+    showReadErrors();
 }
 
 // ============ МАТЕРИАЛЫ: чёрная папка ============
@@ -2926,6 +2933,9 @@ async function renderMaterialsTabContent(courseId) {
 let taskBookmarks = {};
 
 async function startHomework(hwId) {
+    const existing = await getSubmissionForHw(hwId);
+    if (existing === undefined) { showToast("Не удалось проверить статус. Повторите попытку.", "error"); return; }
+    if (existing) return viewHomeworkResult(hwId);
     const doc = await db.collection("homeworks").doc(hwId).get();
     const hw = doc.data();
     if (!hw) { showToast("Задание не найдено", "error"); return; }
@@ -3354,6 +3364,7 @@ async function uploadStudentFiles(files, homeworkId) {
 
 async function viewHomeworkResult(hwId) {
     const submission = await getSubmissionForHw(hwId);
+    if (submission === undefined) { showToast("Не удалось загрузить результат. Повторите попытку.", "error"); return; }
     if (!submission) { showToast("Результат не найден", "error"); return; }
     const doc = await db.collection("homeworks").doc(hwId).get();
     const hw = doc.data();
@@ -3364,6 +3375,7 @@ async function viewHomeworkSolutions(hwId) {
     const doc = await db.collection("homeworks").doc(hwId).get();
     const hw = doc.data();
     const submission = await getSubmissionForHw(hwId);
+    if (submission === undefined) { showToast("Не удалось загрузить результат. Повторите попытку.", "error"); return; }
     openHwReviewPage(hwId, hw, submission);
 }
 
@@ -3397,7 +3409,7 @@ function openHwReviewPage(hwId, hw, submission) {
         }
         writeSeenScore(hwId, totalScore);
         const cidSeen = resolveCourseId(hw.courseId);
-        if (hwSubCache[cidSeen] && document.getElementById("hwList_" + cidSeen)) setTimeout(() => renderHwView(cidSeen), 0);
+        if (document.getElementById("hwList_" + cidSeen)) setTimeout(() => renderHwView(cidSeen), 0);
     }
 
     document.getElementById("hwSolveTitle").textContent = hw.title + " — Результаты";
@@ -3574,10 +3586,6 @@ async function renderQuizCards(courseId) {
                 quizzes.push(data);
             });
         } catch (e) { console.warn("Квизы пока недоступны в базе:", e.message); }
-        if (quizzes.length === 0 && courseId === DEMO_QUIZ.courseId) {
-            quizCache[DEMO_QUIZ.id] = DEMO_QUIZ;
-            quizzes.push(DEMO_QUIZ);
-        }
         quizListCache[courseId] = quizzes;
     }
 
@@ -3638,9 +3646,9 @@ function renderCurrentQuizQuestion() {
         <div class="quiz-progress"><div class="quiz-progress-bar" style="width:${progressPct}%"></div></div>
         <div class="quiz-meta">Осталось вопросов в очереди: ${quizActive.queue.length} · Пройдено: ${doneCount} из ${quizActive.totalUnique}</div>
         <div class="quiz-question-card">
-            <div class="quiz-question-text">${q.question}</div>
+            <div class="quiz-question-text">${escapeHtml(q.question)}</div>
             <div class="quiz-options" id="quizOptions">
-                ${q.options.map((opt, i) => `<button class="quiz-option" onclick="answerQuiz(${qIdx}, ${i})">${opt}</button>`).join("")}
+                ${q.options.map((opt, i) => `<button class="quiz-option" onclick="answerQuiz(${qIdx}, ${i})">${escapeHtml(opt)}</button>`).join("")}
             </div>
         </div>
     `;
