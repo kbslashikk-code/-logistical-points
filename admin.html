@@ -2,6 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://apis.google.com; upgrade-insecure-requests">
 <script>
 /* LP-STARTUP-GUARD: never leave a blank screen; show the real error instead */
 (function(){
@@ -656,6 +659,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--f); transit
             <span class="topbar-role" id="topbarRole"></span>
         </div>
         <div class="topbar-buttons">
+            <button class="btn secondary bsm" onclick="endAdminSession()">Выйти</button>
             <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn" title="Тема">
                 <svg class="lp-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
             </button>
@@ -1127,10 +1131,10 @@ const firebaseConfig = {
     projectId: "logistical-points",
     storageBucket: "logistical-points.firebasestorage.app"
 };
-firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.firestore();
-const storage = firebase.storage();
+const adminApp = firebase.initializeApp(firebaseConfig, "lp-admin");
+const auth = adminApp.auth();
+const db = adminApp.firestore();
+const storage = adminApp.storage();
 
 const COURSES = [
     { id: "math",    name: "Математика",             subject: "math"    },
@@ -1328,30 +1332,30 @@ function insertImageFromUrl(textareaId) {
     showToast('Изображение вставлено', "success");
 }
 
+function adminFor(user) {
+    const role = user?.email && ADMINS[user.email.toLowerCase()];
+    return role && role.uid === user.uid ? role : null;
+}
+
+async function endAdminSession() {
+    try { await auth.signOut(); } finally { location.reload(); }
+}
+
 async function adminLogin() {
     const email = document.getElementById("adminEmail").value.trim().toLowerCase();
-    const password = document.getElementById("adminPassword").value;
-    if (!ADMINS[email]) { showToast("Доступ запрещён. Неверный email.", "error"); return; }
-    if (!password) { showToast("Введите пароль", "error"); return; }
-    showToast("Выполняется вход...", "info");
+    const field = document.getElementById("adminPassword");
+    const password = field.value;
+    const failure = "Не удалось войти. Проверьте данные и права доступа.";
+    if (!ADMINS[email] || !password) { showToast(failure, "error"); return; }
     try {
-        await auth.signInWithEmailAndPassword(email, password);
-        currentAdminEmail = email;
-        currentAdminRole = ADMINS[email].role;
-        showToast("Добро пожаловать, " + ADMINS[email].name + "!", "success");
-        showAdminPanel();
-    } catch (error) {
-        if (error.code === 'auth/user-not-found') {
-            // SECURITY: admin accounts are never auto-created from the browser.
-            // Anyone who knows an admin email (it is visible in this file) could register it first.
-            // Create admin users manually in Firebase Console -> Authentication -> Users.
-            showToast("Аккаунт администратора не найден. Создайте его в Firebase Console → Authentication.", "error");
-        } else if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential' || error.code === 'auth/invalid-login-credentials') {
-            showToast("Неверный email или пароль", "error");
-        } else {
-            showToast("Ошибка: " + error.message, "error");
+        await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+        const result = await auth.signInWithEmailAndPassword(email, password);
+        if (!adminFor(result.user)) {
+            await auth.signOut();
+            showToast(failure, "error");
         }
-    }
+    } catch { showToast(failure, "error"); }
+    finally { field.value = ""; }
 }
 
 function showAdminPanel() {
@@ -2170,7 +2174,7 @@ async function loadSchedule() {
                                 <span>${dateText} · ${escapeHtml(it.time || '')}</span>
                                 <span>${course ? escapeHtml(course.name) : escapeHtml(it.courseId)}</span>
                             </div>
-                            ${it.link ? `<a href="${escapeHtml(it.link)}" target="_blank" style="color:var(--gold);font-size:0.8rem;font-weight:600;">Ссылка на занятие →</a>` : ''}
+                            ${it.link ? `<a href="${escapeHtml(it.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--gold);font-size:0.8rem;font-weight:600;">Ссылка на занятие →</a>` : ''}
                         </div>
                         <button class="btn brs bsm" onclick="deleteScheduleItem('${it.id}')">Удалить</button>
                     </div>
@@ -2812,11 +2816,11 @@ function renderStudentSolutionFiles(files, answerText) {
         const isImg = f.type && f.type.startsWith('image');
         const isPdf = (f.type && f.type.indexOf('pdf') !== -1) || /\.pdf(\?|$)/i.test(f.url || '');
         if (isImg) {
-            h += `<a href="${f.url}" target="_blank" rel="noopener" class="gr-photo-wrap"><img class="gr-photo" src="${f.url}" alt="${escapeHtml(f.name || 'Решение')}"></a>`;
+            h += `<a href="${f.url}" target="_blank" rel="noopener noreferrer" class="gr-photo-wrap"><img class="gr-photo" src="${f.url}" alt="${escapeHtml(f.name || 'Решение')}"></a>`;
         } else if (isPdf) {
-            h += `<iframe class="gr-pdf" src="${f.url}"></iframe><a class="gr-file-link" href="${f.url}" target="_blank" rel="noopener">${escapeHtml(f.name || 'PDF')} (открыть в новой вкладке)</a>`;
+            h += `<iframe class="gr-pdf" src="${f.url}"></iframe><a class="gr-file-link" href="${f.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(f.name || 'PDF')} (открыть в новой вкладке)</a>`;
         } else {
-            h += `<a class="gr-file-link" href="${f.url}" target="_blank" rel="noopener">${escapeHtml(f.name || 'Файл')}</a>`;
+            h += `<a class="gr-file-link" href="${f.url}" target="_blank" rel="noopener noreferrer">${escapeHtml(f.name || 'Файл')}</a>`;
         }
     });
     if (answerText && String(answerText).trim() && answerText !== '—') {
@@ -4155,19 +4159,22 @@ if (savedTheme === "dark") {
     if (icon) icon.innerHTML = '<svg class="lp-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2"/><path d="M12 19.3v2.2"/><path d="m4.9 4.9 1.6 1.6"/><path d="m17.5 17.5 1.6 1.6"/><path d="M2.5 12h2.2"/><path d="M19.3 12h2.2"/><path d="m4.9 19.1 1.6-1.6"/><path d="m17.5 6.5 1.6-1.6"/></svg>';
 }
 
-auth.onAuthStateChanged(async (user) => {
-    if (user && user.email && ADMINS[user.email.toLowerCase()]) {
-        currentAdminEmail = user.email.toLowerCase();
-        currentAdminRole = ADMINS[currentAdminEmail].role;
-        currentUser = user;
-        showAdminPanel();
-    } else if (user && user.email && !ADMINS[user.email.toLowerCase()]) {
-        await auth.signOut();
-        location.reload();
-    } else {
+auth.onAuthStateChanged(async user => {
+    const admin = adminFor(user);
+    if (!admin) {
+        currentUser = currentAdminEmail = currentAdminRole = null;
         document.getElementById("loginContainer").style.display = "flex";
         document.getElementById("adminPanel").style.display = "none";
+        if (user) await auth.signOut();
+        return;
     }
+    currentUser = user;
+    currentAdminEmail = user.email.toLowerCase();
+    currentAdminRole = admin.role;
+    showAdminPanel();
+});
+window.addEventListener("pageshow", event => {
+    if (event.persisted) location.reload();
 });
 if (window.__lpBoot) window.__lpBoot();
 </script>
