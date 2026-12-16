@@ -1040,7 +1040,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--f); transit
 <div id="quizModal" class="modal">
     <div class="modal-content">
         <div class="modal-header"><h3 id="quizModalTitle">Создать квиз</h3><button class="modal-close" onclick="closeQuizModal()">&times;</button></div>
-        <div class="form-group"><label>Название квиза</label><input type="text" id="quizTitle" placeholder="Например: Демо-квиз: линейные уравнения"></div>
+        <div class="form-group"><label>Название квиза</label><input type="text" id="quizTitle" placeholder="Например: Линейные уравнения"></div>
         <div class="form-group"><label>Тема</label><input type="text" id="quizTopic" placeholder="Например: Линейные уравнения"></div>
         <div class="form-group"><label>Предмет</label>
             <select id="quizSubject" onchange="updateQuizCourses()">
@@ -1057,6 +1057,12 @@ body { background: var(--bg); color: var(--text); font-family: var(--f); transit
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                 Добавить вопрос
             </button>
+        </div>
+        <div class="form-group" id="quizImport">
+            <label for="quizFile">Импорт квиза из JSON</label>
+            <input id="quizFile" type="file" accept=".json,application/json" onchange="importQuiz(this)">
+            <button type="button" class="btn secondary bsm" onclick="downloadQuizTemplate()">Скачать шаблон</button>
+            <p class="toggle-desc">2–4 варианта на вопрос. correctIndex начинается с 0. Проверьте вопросы и курс перед сохранением.</p>
         </div>
         <div id="quizQuestionsContainer"></div>
 
@@ -1885,6 +1891,7 @@ async function loadQuizzes() {
     } catch (err) { console.error(err); showToast("Ошибка загрузки квизов", "error"); }
 }
 function openAddQuizModal() {
+    document.getElementById("quizImport").hidden = false;
     currentQuizId = null;
     quizQuestionCounter = 0;
     document.getElementById("quizModalTitle").textContent = "Создать квиз";
@@ -1949,6 +1956,7 @@ async function editQuiz(id) {
     const doc = await db.collection("quizzes").doc(id).get();
     if (!doc.exists) return;
     const q = doc.data();
+    document.getElementById("quizImport").hidden = true;
     currentQuizId = id;
     quizQuestionCounter = 0;
     document.getElementById("quizModalTitle").textContent = "Редактировать квиз";
@@ -1957,6 +1965,61 @@ async function editQuiz(id) {
     document.getElementById("quizSubject").value = q.subject || "";
     updateQuizCourses();
     document.getElementById("quizCourse").value = q.courseId || "";
+    fillQuizQuestions(q);
+    document.getElementById("quizModal").classList.add("active");
+    setTimeout(() => renderMath(), 250);
+}
+
+function downloadQuizTemplate() {
+    const sample = { title: "Уравнения", topic: "Алгебра", subject: "math",
+        courseId: COURSES.find(c => c.subject === "math")?.id || "",
+        questions: [{ question: "Сколько будет 2 + 3?", options: ["4", "5", "6"], correctIndex: 1 }] };
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" }));
+    link.download = "quiz.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function parseQuizFile(text) {
+    let q;
+    try { q = JSON.parse(text.replace(/^\uFEFF/, "")); }
+    catch { throw Error("Ошибка JSON. Сверьте файл с шаблоном."); }
+    const valid = value => typeof value === "string" && value.trim();
+    if (!valid(q?.title) || !Array.isArray(q.questions) || !q.questions.length)
+        throw Error("Укажите название и хотя бы один вопрос.");
+    if (q.topic != null && typeof q.topic !== "string") throw Error("Тема должна быть строкой.");
+    if (q.courseId && !COURSES.some(c => c.id === q.courseId && c.subject === q.subject))
+        throw Error("Проверьте предмет и курс в файле.");
+    q.questions.forEach((item, i) => {
+        const opts = item?.options;
+        if (!valid(item?.question) || !Array.isArray(opts) || opts.length < 2 || opts.length > 4 ||
+            !opts.every(valid) || !Number.isInteger(item.correctIndex) ||
+            item.correctIndex < 0 || item.correctIndex >= opts.length)
+            throw Error("Вопрос №" + (i + 1) + ". Проверьте текст, варианты и номер правильного ответа.");
+    });
+    return q;
+}
+
+async function importQuiz(input) {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+        const q = parseQuizFile(await file.text());
+        if (currentQuizId || !document.getElementById("quizModal").classList.contains("active")) return;
+        if (!confirm("Заменить содержимое формы данными из файла?")) return;
+        document.getElementById("quizTitle").value = q.title;
+        document.getElementById("quizTopic").value = q.topic || "";
+        document.getElementById("quizSubject").value = q.subject || "";
+        updateQuizCourses();
+        document.getElementById("quizCourse").value = q.courseId || "";
+        fillQuizQuestions(q);
+        showToast("Загружено вопросов: " + q.questions.length + ". Проверьте и сохраните квиз.", "success");
+    } catch (e) { showToast(e.message, "error"); }
+}
+
+function fillQuizQuestions(q) {
     const container = document.getElementById("quizQuestionsContainer");
     container.innerHTML = "";
     (q.questions || []).forEach(question => {
@@ -1974,7 +2037,7 @@ async function editQuiz(id) {
                 <div class="form-group">
                     <label>Варианты ответа</label>
                     <div id="qoptions_${id2}">
-                        ${(question.options || ['','','','']).map((opt, i) => `
+                        ${Array.from({ length: 4 }, (_, i) => question.options[i] || '').map((opt, i) => `
                             <div class="option-row">
                                 <input type="radio" name="qcorrect_${id2}" value="${i}" ${i === question.correctIndex ? 'checked' : ''}>
                                 <input type="text" placeholder="Вариант ${i + 1}" value="${escapeHtml(opt)}" id="qopt_${id2}_${i}">
@@ -1990,9 +2053,8 @@ async function editQuiz(id) {
         const num = qel.querySelector('.q-num');
         if (num) num.textContent = 'Вопрос ' + (i + 1);
     });
-    document.getElementById("quizModal").classList.add("active");
-    setTimeout(() => renderMath(), 250);
 }
+
 async function saveQuiz() {
     const title = document.getElementById("quizTitle").value.trim();
     const topic = document.getElementById("quizTopic").value.trim();
@@ -2012,7 +2074,8 @@ async function saveQuiz() {
         if (!text) continue;
         const filtered = options.filter(o => o !== '');
         if (filtered.length < 2) { showToast('У вопроса должно быть минимум 2 варианта ответа', "error"); return; }
-        questions.push({ question: text, options: options, correctIndex: correctIndex });
+        if (!options[correctIndex]) { showToast("Выберите непустой правильный ответ", "error"); return; }
+        questions.push({ question: text, options: filtered, correctIndex: options.slice(0, correctIndex).filter(Boolean).length });
     }
     if (questions.length === 0) { showToast("Добавьте хотя бы один вопрос", "error"); return; }
 
