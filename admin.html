@@ -585,6 +585,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--f); transit
     .hw-review-summary { flex-direction: column; gap: 0.5rem; }
 }
 </style>
+<link rel="stylesheet" href="schedule-import.css">
 </head>
 <body>
 
@@ -826,10 +827,13 @@ body { background: var(--bg); color: var(--text); font-family: var(--f); transit
                 <div class="card">
                     <div class="card-header">
                         <h3>Расписание занятий</h3>
+                        <div class="actions-row">
+                        <button class="btn secondary bsm" type="button" id="openScheduleImport" aria-haspopup="dialog">Импорт расписания</button>
                         <button class="btn bg bsm" onclick="openAddScheduleModal()">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                             Добавить занятие
                         </button>
+                        </div>
                     </div>
                     <div id="scheduleList"><div class="empty-state">Загрузка расписания...</div></div>
                 </div>
@@ -1098,6 +1102,29 @@ body { background: var(--bg); color: var(--text); font-family: var(--f); transit
         </div>
     </div>
 </div>
+
+<dialog id="scheduleImportDialog" aria-labelledby="scheduleImportTitle">
+    <div class="modal-header"><h3 id="scheduleImportTitle">Импорт расписания</h3><button class="modal-close" type="button" id="scheduleImportClose" aria-label="Закрыть">&times;</button></div>
+    <p class="schedule-import-note">Выберите курс и файл JSON или CSV. Время в файле указывается по Москве (МСК).</p>
+    <p class="schedule-import-note"><strong>Важно: новые занятия будут видны всем ученикам выбранного курса, а не только одному ученику.</strong></p>
+    <div class="form-group">
+        <label for="scheduleImportCourse">Курс</label><select id="scheduleImportCourse" autofocus></select>
+    </div>
+    <div class="form-group">
+        <label for="scheduleImportFile">Файл расписания</label><input id="scheduleImportFile" type="file" accept=".json,.csv,application/json,text/csv">
+        <p class="schedule-import-note">Столбцы CSV: date, time, name, link. Ссылка не обязательна.</p>
+    </div>
+    <div class="actions-row">
+        <button type="button" class="btn secondary bsm" id="scheduleImportPreview">Предпросмотр</button>
+        <button type="button" class="btn secondary bsm" id="scheduleImportTemplate">Скачать шаблон JSON</button>
+    </div>
+    <p id="scheduleImportStatus" role="status" aria-live="polite"></p>
+    <ul class="schedule-import-rows" id="scheduleImportRows" hidden></ul>
+    <div class="actions-row schedule-import-footer">
+        <button type="button" class="btn bg" id="scheduleImportCommit" disabled>Добавить занятия</button>
+        <button type="button" class="btn secondary" id="scheduleImportCancel">Отмена</button>
+    </div>
+</dialog>
 
 <div id="studentAnalyticsModal" class="modal">
     <div class="modal-content">
@@ -2171,7 +2198,7 @@ async function loadSchedule() {
                         <div style="flex:1;min-width:0;">
                             <div class="item-title">${escapeHtml(it.name)}</div>
                             <div class="item-meta">
-                                <span>${dateText} · ${escapeHtml(it.time || '')}</span>
+                                <span>${dateText} · ${escapeHtml(it.time || '')}${it.timeZone === 'Europe/Moscow' ? ' МСК' : ''}</span>
                                 <span>${course ? escapeHtml(course.name) : escapeHtml(it.courseId)}</span>
                             </div>
                             ${it.link ? `<a href="${escapeHtml(it.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--gold);font-size:0.8rem;font-weight:600;">Ссылка на занятие →</a>` : ''}
@@ -4175,6 +4202,29 @@ auth.onAuthStateChanged(async user => {
 });
 window.addEventListener("pageshow", event => {
     if (event.persisted) location.reload();
+});
+const scheduleImporterButton = document.getElementById("openScheduleImport");
+let scheduleImporter;
+scheduleImporterButton.addEventListener("click", async () => {
+    scheduleImporterButton.disabled = true;
+    try {
+        if (!scheduleImporter) {
+            const { bindScheduleImport } = await import("./schedule-import-ui.mjs");
+            scheduleImporter = bindScheduleImport({
+                courses: COURSES,
+                getRole: () => currentAdminRole,
+                getUser: () => currentUser,
+                db,
+                serverTimestamp: () => firebase.firestore.FieldValue.serverTimestamp(),
+                onSaved: () => loadSchedule(),
+                notify: showToast
+            });
+        }
+        scheduleImporter.open();
+    } catch (error) {
+        console.error(error);
+        showToast("Не удалось открыть импорт расписания.", "error");
+    } finally { scheduleImporterButton.disabled = false; }
 });
 if (window.__lpBoot) window.__lpBoot();
 </script>

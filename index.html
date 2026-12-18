@@ -2082,14 +2082,18 @@ function buildCourseCard(course) {
         </div>`;
 }
 
+function lessonScheduleTime(item) {
+    return (item.time || "") + (item.time && item.timeZone === "Europe/Moscow" ? " МСК" : "");
+}
 async function loadUpcomingEvents(courseId) {
     const el = () => document.getElementById("cabEvents_" + courseId);
     if (!el()) return;
     try {
         if (!eventsCache[courseId]) eventsCache[courseId] = await queryByCourseIds("schedule", courseId);
         const today = localDateStr();
+        const todayMsk = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
         const items = (eventsCache[courseId] || [])
-            .filter(i => i.date && i.date >= today)
+            .filter(i => i.date && i.date >= (i.timeZone === "Europe/Moscow" ? todayMsk : today))
             .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")))
             .slice(0, 5);
         const box = el();
@@ -2102,7 +2106,7 @@ async function loadUpcomingEvents(courseId) {
         box.innerHTML = items.map(i => {
             const p = i.date.split("-");
             const label = parseInt(p[2], 10) + " " + months[parseInt(p[1], 10) - 1];
-            return `<div class="ev-item"><div class="ev-date">${label}</div><div class="ev-body"><div class="ev-name">${escapeHtml(i.name || "")}</div><div class="ev-time">${escapeHtml(i.time || "")}</div></div></div>`;
+            return `<div class="ev-item"><div class="ev-date">${label}</div><div class="ev-body"><div class="ev-name">${escapeHtml(i.name || "")}</div><div class="ev-time">${escapeHtml(lessonScheduleTime(i))}</div></div></div>`;
         }).join("");
     } catch (e) {
         const box = el();
@@ -2557,7 +2561,7 @@ function renderCalendarMonth() {
         cells += `
             <div class="calendar-cell ${isToday ? 'today' : ''}">
                 <div class="calendar-day-num">${d}</div>
-                ${dayItems.map(item => `<div class="calendar-lesson-chip" title="${escapeHtml(item.name || '')}">${escapeHtml(item.time || '')} ${escapeHtml(item.name || '')}</div>`).join("")}
+                ${dayItems.map(item => `<div class="calendar-lesson-chip" title="${escapeHtml(item.name || '')}">${escapeHtml(lessonScheduleTime(item))} ${escapeHtml(item.name || '')}</div>`).join("")}
             </div>`;
     }
     const totalCells = startWeekday + daysInMonth;
