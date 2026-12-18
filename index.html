@@ -1293,6 +1293,7 @@
                         Личный кабинет
                     </div>
                     <button type="button" class="hamburger-item geometry-menu-button" id="geometryMenuButton" aria-haspopup="dialog"><span class="icon-tile" aria-hidden="true">◇</span>Конструктор 3D</button>
+                    <button type="button" class="hamburger-item geometry-menu-button" id="graphsMenuButton" aria-haspopup="dialog"><span class="icon-tile" aria-hidden="true">⌁</span>Графики функций</button>
                     <div class="hamburger-divider"></div>
                     <div class="hamburger-item"><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline">Политика обработки персональных данных</a></div>
                     <div class="hamburger-item" onclick="handleLogout()">
@@ -1315,6 +1316,11 @@
                 <button type="button" class="btn bg" id="geometryLaunchButton" aria-haspopup="dialog">Открыть редактор</button>
             </section>
 
+            <section class="geometry-launch" aria-labelledby="graphsLaunchTitle">
+                <div><h3 id="graphsLaunchTitle">Графики функций</h3><p>Постройте несколько функций, меняйте параметры и проверяйте точки пересечения.</p></div>
+                <button type="button" class="btn bg" id="graphsLaunchButton" aria-haspopup="dialog">Открыть графики</button>
+            </section>
+
             <div id="availableCoursesBlock"></div>
 
             <div id="courseCabinetList" class="course-cabinet-list"></div>
@@ -1331,6 +1337,11 @@
 <dialog id="geometryDialog" class="geometry-dialog" aria-label="Конструктор 3D">
     <div class="geometry-dialog-bar"><span>Личный кабинет / Конструктор 3D</span><button type="button" class="btn bg" id="geometryCloseButton" autofocus>Закрыть</button></div>
     <iframe id="geometryFrame" title="Конструктор 3D" referrerpolicy="no-referrer"></iframe>
+</dialog>
+
+<dialog id="graphsDialog" class="geometry-dialog" aria-label="Графики функций">
+    <div class="geometry-dialog-bar"><span>Личный кабинет / Графики функций</span><button type="button" class="btn bg" id="graphsCloseButton" autofocus>Закрыть</button></div>
+    <iframe id="graphsFrame" title="Графики функций" referrerpolicy="no-referrer"></iframe>
 </dialog>
 
 <div class="hw-solve-page" id="calendarPage">
@@ -3851,5 +3862,6 @@ init();
 initScrollFormulas();
 </script>
 <script src="geometry/cabinet.js" defer></script>
+<script src="graphs/cabinet.js" defer></script>
 </body>
 </html>
