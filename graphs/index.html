@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Графики функций · Logistical Points</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="studio.mjs"></script>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <p class="label">Математическая лаборатория</p>
+      <h1>Графики функций</h1>
+      <p>Построй несколько функций на одной плоскости и проверь решение по точкам пересечения.</p>
+    </header>
+    <div class="workspace">
+      <section class="plot panel" aria-labelledby="plane-title">
+        <div class="plot-head">
+          <div><p class="label">Построение</p><h2 id="plane-title">Координатная плоскость</h2></div>
+          <div class="tools" aria-label="Масштаб">
+            <button type="button" id="zoomOut" aria-label="Уменьшить масштаб">−</button>
+            <button type="button" id="zoomIn" aria-label="Увеличить масштаб">+</button>
+            <button type="button" id="home">Сброс вида</button>
+          </div>
+        </div>
+        <div class="stage">
+          <svg id="plane" role="group" aria-label="Графики на координатной плоскости. Стрелки перемещают вид, плюс и минус меняют масштаб." tabindex="0"></svg>
+        </div>
+        <div class="plot-foot">
+          <label><input id="showPoints" type="checkbox" checked> Показывать пересечения</label>
+          <span>Перетаскивай плоскость; масштаб меняется кнопками или колёсиком.</span>
+          <a class="mobile-jump" href="#functions-title">К функциям ↓</a>
+        </div>
+      </section>
+      <aside class="controls panel" aria-labelledby="functions-title">
+        <div class="controls-head"><div><p class="label">Настройка</p><h2 id="functions-title">Функции</h2></div><a class="mobile-jump" href="#plane-title">К графику ↑</a></div>
+        <div class="add-row">
+          <label class="sr" for="family">Вид функции</label>
+          <select id="family"></select>
+          <button type="button" class="primary" id="add">+ Добавить</button>
+        </div>
+        <label class="demo">Готовый пример
+          <select id="preset">
+            <option value="">Выбрать пример</option><option value="two">Прямая и парабола: две точки</option>
+            <option value="touch">Касание параболы</option><option value="wave">Синус и горизонталь</option>
+            <option value="pole">Гипербола и прямая</option>
+          </select>
+        </label>
+        <div id="functions"></div>
+        <p class="hint" id="addHint"></p>
+      </aside>
+      <section class="results panel" aria-labelledby="points-title">
+        <div><p class="label">Проверка</p><h2 id="points-title">Точки пересечения</h2></div>
+        <p class="hint">Точки рассчитаны приближённо для видимой области. Нажми на координаты или точку на графике, чтобы выделить её.</p>
+        <p id="pointStatus" role="status"></p>
+        <div id="points"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
