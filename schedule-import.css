@@ -15,3 +15,11 @@
 #scheduleImportStatus { margin: .7rem 0; font-size: .89rem; }
 .schedule-import-footer { margin-top: .9rem; justify-content: flex-end; }
 @media (max-width:530px) { #scheduleImportDialog { padding: .8rem; } .schedule-import-rows li { grid-template-columns: 1fr; } .schedule-import-rows li small { grid-column: 1; } }
+/* Keep the existing admin navigation reachable on a phone. */
+@media(max-width:530px) {
+  .topbar-role { display: none; }
+  .topbar-buttons { flex-shrink: 0; gap: .35rem; }
+  .topbar-buttons .hamburger-btn, .topbar-buttons .theme-toggle { width: 36px; height: 36px; }
+  .topbar { padding-inline: .5rem; gap: .4rem; }
+  .topbar-logo { gap: .25rem; }
+}
