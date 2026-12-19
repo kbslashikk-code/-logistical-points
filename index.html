@@ -1055,6 +1055,7 @@
 .note-row.read .note-status { color:var(--green); }
 </style>
 <link rel="stylesheet" href="geometry/cabinet.css">
+<link rel="stylesheet" href="quiz/student.css">
 </head>
 <body>
 
@@ -1362,6 +1363,8 @@
 
 <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn"><svg class="lp-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
 
+<script src="quiz/model.js"></script>
+<script src="quiz/student.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
@@ -3689,102 +3692,22 @@ async function renderQuizCards(courseId) {
     }).join("") + '</div>';
 }
 
-function openQuizPage() { document.getElementById("quizPage").classList.add("active"); document.body.style.overflow = "hidden"; }
-function closeQuizPage() { document.getElementById("quizPage").classList.remove("active"); document.body.style.overflow = "auto"; quizActive = null; }
-
-function startQuiz(quizId) {
-    const quizData = quizCache[quizId];
-    if (!quizData || !quizData.questions || quizData.questions.length === 0) { showToast("В этом квизе пока нет вопросов", "error"); return; }
-    const questions = quizData.questions.map((q, i) => ({ ...q, qIndex: i, needed: 1, correct: 0 }));
-    const queue = shuffleArray(questions.map((_, i) => i));
-    quizActive = { quizData: quizData, questions: questions, queue: queue, totalUnique: questions.length, correctFirstTry: 0, everWrong: {} };
-    document.getElementById("quizPageTitle").textContent = quizData.title;
-    openQuizPage();
-    renderCurrentQuizQuestion();
-}
-
-function insertSpaced(queue, qIdx, isWrong) {
-    if (queue.length === 0) { queue.push(qIdx); return; }
-    const spacing = isWrong ? Math.min(queue.length, 2 + Math.floor(Math.random() * 2)) : Math.min(queue.length, 1 + Math.floor(Math.random() * 2));
-    queue.splice(spacing, 0, qIdx);
-}
-
-function renderCurrentQuizQuestion() {
-    const content = document.getElementById("quizPageContent");
-    if (!content || !quizActive) return;
-    if (quizActive.queue.length === 0) { renderQuizComplete(); return; }
-    const qIdx = quizActive.queue[0];
-    const q = quizActive.questions[qIdx];
-    const doneCount = quizActive.totalUnique - new Set(quizActive.queue).size;
-    const progressPct = Math.round(doneCount / quizActive.totalUnique * 100);
-    content.innerHTML = `
-        <div class="quiz-progress"><div class="quiz-progress-bar" style="width:${progressPct}%"></div></div>
-        <div class="quiz-meta">Осталось вопросов в очереди: ${quizActive.queue.length} · Пройдено: ${doneCount} из ${quizActive.totalUnique}</div>
-        <div class="quiz-question-card">
-            <div class="quiz-question-text">${escapeHtml(q.question)}</div>
-            <div class="quiz-options" id="quizOptions">
-                ${q.options.map((opt, i) => `<button class="quiz-option" onclick="answerQuiz(${qIdx}, ${i})">${escapeHtml(opt)}</button>`).join("")}
-            </div>
-        </div>
-    `;
-    renderMathInElement(content);
-}
-
-function answerQuiz(qIdx, optionIdx) {
-    if (!quizActive) return;
-    const q = quizActive.questions[qIdx];
-    const isCorrect = optionIdx === q.correctIndex;
-    const optsEls = document.querySelectorAll("#quizOptions .quiz-option");
-    optsEls.forEach((el, i) => {
-        el.classList.add("disabled");
-        if (i === q.correctIndex) el.classList.add("correct");
-        else if (i === optionIdx) el.classList.add("wrong");
-    });
-    quizActive.queue.shift();
-    if (isCorrect) {
-        q.correct++;
-        if (q.correct >= q.needed) { if (q.needed === 1) quizActive.correctFirstTry++; }
-        else insertSpaced(quizActive.queue, qIdx, false);
-    } else {
-        q.needed = 2; q.correct = 0; quizActive.everWrong[qIdx] = true;
-        insertSpaced(quizActive.queue, qIdx, true);
-    }
-    setTimeout(() => renderCurrentQuizQuestion(), 900);
-}
-
-function renderQuizComplete() {
-    const content = document.getElementById("quizPageContent");
-    if (!content || !quizActive) return;
-    const total = quizActive.totalUnique;
-    const pct = Math.round(quizActive.correctFirstTry / total * 100);
-    content.innerHTML = `
-        <div class="result-summary">
-            <div class="score">${pct}%</div>
-            <div class="label">правильных ответов с первой попытки (${quizActive.correctFirstTry} из ${total})</div>
-        </div>
-        <div style="text-align:center;margin-top:1rem;">
-            <button class="btn bg" onclick="closeQuizPage()">Готово</button>
-        </div>
-    `;
-    saveQuizResult();
-}
-
-async function saveQuizResult() {
-    if (!currentUser || !quizActive) return;
-    const topic = quizActive.quizData.topic || "Общее";
-    const total = quizActive.totalUnique;
-    const correctFirstTry = quizActive.correctFirstTry;
+async function saveQuizResult(state) {
+    if (!currentUser || !state) return;
+    const topic = state.quizData.topic || "Общее";
+    const total = state.totalUnique;
+    const correctFirstTry = state.correctFirstTry;
     if (!userData.topicStats) userData.topicStats = {};
     if (!userData.topicStats[topic]) userData.topicStats[topic] = { correct: 0, wrong: 0 };
     userData.topicStats[topic].correct += correctFirstTry;
     userData.topicStats[topic].wrong += (total - correctFirstTry);
     if (!userData.quizzesCompleted) userData.quizzesCompleted = [];
-    userData.quizzesCompleted.push({ id: quizActive.quizData.id, topic: topic, score: correctFirstTry, total: total, completedAt: new Date().toISOString() });
+    userData.quizzesCompleted.push({ id: state.quizData.id, topic: topic, score: correctFirstTry, total: total, completedAt: new Date().toISOString() });
     try {
         await db.collection("users").doc(currentUser.uid).update({ topicStats: userData.topicStats, quizzesCompleted: userData.quizzesCompleted });
     } catch (error) { console.error("Ошибка сохранения результата квиза:", error); }
     updateAllRecommendations();
-    const cid = quizActive.quizData.courseId;
+    const cid = state.quizData.courseId;
     if (cid) { delete quizListCache[cid]; renderQuizCards(cid); }
 }
 
