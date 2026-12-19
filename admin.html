@@ -1141,6 +1141,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--f); transit
     </div>
 </div>
 
+<script src="quiz/model.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
@@ -1942,6 +1943,29 @@ function updateQuizCourses() {
     sel.innerHTML = available.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
     if (available.length === 0) sel.innerHTML = '<option value="">Сначала выберите предмет</option>';
 }
+function quizExtrasFields(id, item = {}) {
+    return `
+        <div class="form-group">
+            <label for="qexplanation_${id}">Пояснение к ответу (необязательно)</label>
+            <textarea id="qexplanation_${id}" rows="3" maxlength="8000" placeholder="Например: по формуле $V = Sh$.">${escapeHtml(item.explanation || '')}</textarea>
+        </div>
+        <div class="form-group">
+            <label for="qimage_${id}">HTTPS-ссылка на рисунок (необязательно)</label>
+            <input id="qimage_${id}" type="url" maxlength="2048" placeholder="https://…/figure.png" value="${escapeHtml(item.imageUrl || '')}">
+        </div>`;
+}
+function quizQuestionExtras(question, row) {
+    if (question.explanation != null &&
+        (typeof question.explanation !== "string" || question.explanation.length > 8000))
+        throw Error("Вопрос №" + row + ". Пояснение должно быть текстом до 8000 символов.");
+    if (question.imageUrl != null &&
+        (typeof question.imageUrl !== "string" || (question.imageUrl.trim() && !LPQuiz.imageUrl(question.imageUrl))))
+        throw Error("Вопрос №" + row + ". Укажите корректную HTTPS-ссылку на рисунок (не длиннее 2048 символов).");
+    const result = {};
+    if (question.explanation?.trim()) result.explanation = question.explanation.trim();
+    if (question.imageUrl?.trim()) result.imageUrl = LPQuiz.imageUrl(question.imageUrl);
+    return result;
+}
 function addQuizQuestion() {
     const id = quizQuestionCounter++;
     const container = document.getElementById("quizQuestionsContainer");
@@ -1966,6 +1990,7 @@ function addQuizQuestion() {
                     `).join('')}
                 </div>
             </div>
+            ${quizExtrasFields(id)}
         </div>
     `;
     container.insertAdjacentHTML('beforeend', html);
@@ -2004,7 +2029,8 @@ async function editQuiz(id) {
 function downloadQuizTemplate() {
     const sample = { title: "Уравнения", topic: "Алгебра", subject: "math",
         courseId: COURSES.find(c => c.subject === "math")?.id || "",
-        questions: [{ question: "Сколько будет 2 + 3?", options: ["4", "5", "6"], correctIndex: 1 }] };
+        questions: [{ question: "Сколько будет 2 + 3?", options: ["4", "5", "6"], correctIndex: 1,
+            explanation: "$2 + 3 = 5$.", imageUrl: "" }] };
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" }));
     link.download = "quiz.json";
@@ -2028,6 +2054,7 @@ function parseQuizFile(text) {
             !opts.every(valid) || !Number.isInteger(item.correctIndex) ||
             item.correctIndex < 0 || item.correctIndex >= opts.length)
             throw Error("Вопрос №" + (i + 1) + ". Проверьте текст, варианты и номер правильного ответа.");
+        quizQuestionExtras(item, i + 1);
     });
     return q;
 }
@@ -2076,6 +2103,7 @@ function fillQuizQuestions(q) {
                         `).join('')}
                     </div>
                 </div>
+                ${quizExtrasFields(id2, question)}
             </div>
         `;
         container.insertAdjacentHTML('beforeend', html);
@@ -2106,7 +2134,13 @@ async function saveQuiz() {
         const filtered = options.filter(o => o !== '');
         if (filtered.length < 2) { showToast('У вопроса должно быть минимум 2 варианта ответа', "error"); return; }
         if (!options[correctIndex]) { showToast("Выберите непустой правильный ответ", "error"); return; }
-        questions.push({ question: text, options: filtered, correctIndex: options.slice(0, correctIndex).filter(Boolean).length });
+        try {
+            const extras = quizQuestionExtras({
+                explanation: document.getElementById(`qexplanation_${id}`).value,
+                imageUrl: document.getElementById(`qimage_${id}`).value
+            }, Array.from(editors).indexOf(ed) + 1);
+            questions.push({ question: text, options: filtered, correctIndex: options.slice(0, correctIndex).filter(Boolean).length, ...extras });
+        } catch (e) { showToast(e.message, "error"); return; }
     }
     if (questions.length === 0) { showToast("Добавьте хотя бы один вопрос", "error"); return; }
 
