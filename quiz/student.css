@@ -81,3 +81,11 @@
 @media(prefers-reduced-motion:reduce) {.quiz-countdown span {transition:none}}
 .quiz-option-value,.quiz-prompt h3 {overflow-x:auto;max-width:100%}
 @media(max-width:520px) {.quiz-run .quiz-options {grid-template-columns:1fr}}
+
+/* Keep labels readable on narrow screens without shrinking the question. */
+.quiz-prompt.has-image {grid-template-columns:minmax(0,1fr) minmax(175px,42%)}
+@media(max-width:720px) {
+    .quiz-prompt.has-image {grid-template-columns:minmax(0,1fr);gap:10px}
+    .quiz-prompt figure {width:min(100%,400px);justify-self:center}
+    .quiz-prompt img {max-height:176px}
+}
