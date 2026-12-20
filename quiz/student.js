@@ -71,7 +71,14 @@ function renderCurrentQuizQuestion() {
     const content = document.getElementById("quizPageContent");
     clearQuizMath(content);
     const badge = q.everWrong ? 'Повторение ' + (q.correct + 1) + ' из 2' : 'Вопрос ' + (qIdx + 1) + ' из ' + state.totalUnique;
-    const imageUrl = LPQuiz.imageUrl(q.imageUrl);
+    let imageUrl = LPQuiz.imageUrl(q.imageUrl);
+    if (imageUrl) {
+        const address = new URL(imageUrl);
+        if (address.origin === location.origin && /^\/quiz\/diagrams\/(?:solid|similarity)-[0-9]{2}\.svg$/.test(address.pathname)) {
+            address.searchParams.set("v", "geogebra-1");
+            imageUrl = address.href;
+        }
+    }
     const intro = state.quizData.topic ? "Квизы · " + state.quizData.topic : "Квизы · Тренировка";
     content.innerHTML = '<div class="quiz-run"><p class="quiz-intro">' + escapeHtml(intro) + '</p><div class="quiz-layout">' +
         '<section class="quiz-panel" aria-label="Вопрос квиза"><div class="quiz-top"><span class="quiz-badge">' + badge + '</span>' +
