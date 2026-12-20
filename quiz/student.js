@@ -75,7 +75,7 @@ function renderCurrentQuizQuestion() {
     if (imageUrl) {
         const address = new URL(imageUrl);
         if (address.origin === location.origin && /^\/quiz\/diagrams\/(?:solid|similarity)-[0-9]{2}\.svg$/.test(address.pathname)) {
-            address.searchParams.set("v", "geogebra-1");
+            address.searchParams.set("v", "geogebra-2");
             imageUrl = address.href;
         }
     }
