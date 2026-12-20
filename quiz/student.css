@@ -86,6 +86,6 @@
 .quiz-prompt.has-image {grid-template-columns:minmax(0,1fr) minmax(175px,42%)}
 @media(max-width:720px) {
     .quiz-prompt.has-image {grid-template-columns:minmax(0,1fr);gap:10px}
-    .quiz-prompt figure {width:min(100%,400px);justify-self:center}
+    .quiz-prompt figure {width:min(100%,400px);max-width:none;justify-self:center}
     .quiz-prompt img {max-height:176px}
 }
